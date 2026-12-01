@@ -608,9 +608,10 @@ static int ipa_firmware_load(struct device *dev)
 		path = IPA_FW_PATH_DEFAULT;
 	}
 
-	ret = request_firmware(&fw, path, dev);
+	ret = firmware_request_nowarn(&fw, path, dev);
 	if (ret) {
-		dev_err(dev, "error %d requesting \"%s\"\n", ret, path);
+		if (ret != -ENOENT)
+			dev_err(dev, "error %d requesting \"%s\"\n", ret, path);
 		return ret;
 	}
 
@@ -790,6 +791,39 @@ out_self:
  * the GSI layer and signals it has finished by sending an SMP2P interrupt
  * to the AP; this triggers the start if IPA setup.
  */
+static void ipa_firmware_retry_work(struct work_struct *work)
+{
+	struct ipa *ipa = container_of(to_delayed_work(work), struct ipa,
+				       fw_work);
+	struct device *dev = ipa->dev;
+	int ret;
+
+	ret = pm_runtime_get_sync(dev);
+	if (ret < 0) {
+		pm_runtime_put_noidle(dev);
+		return;
+	}
+
+	ret = ipa_firmware_load(dev);
+	if (ret == -ENOENT && ++ipa->fw_retries < 60) {
+		pm_runtime_put_autosuspend(dev);
+		schedule_delayed_work(&ipa->fw_work, HZ);
+		return;
+	}
+	if (ret) {
+		dev_err(dev, "async IPA firmware load failed (%d) after %u tries\n",
+			ret, ipa->fw_retries);
+		pm_runtime_put_autosuspend(dev);
+		return;
+	}
+
+	ret = ipa_setup(ipa);
+	if (ret)
+		dev_err(dev, "async IPA setup failed (%d)\n", ret);
+
+	pm_runtime_put_autosuspend(dev);
+}
+
 static int ipa_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -850,6 +884,7 @@ static int ipa_probe(struct platform_device *pdev)
 	ipa->version = data->version;
 	ipa->modem_route_count = data->modem_route_count;
 	init_completion(&ipa->completion);
+	INIT_DELAYED_WORK(&ipa->fw_work, ipa_firmware_retry_work);
 
 	ret = ipa_reg_init(ipa, pdev);
 	if (ret)
@@ -899,8 +934,16 @@ static int ipa_probe(struct platform_device *pdev)
 		goto done;
 
 	if (loader == IPA_LOADER_SELF) {
-		/* The AP is loading GSI firmware; do so now */
+		/* The AP is loading GSI firmware; do so now, or retry
+		 * asynchronously if /vendor/firmware is not mounted yet.
+		 */
 		ret = ipa_firmware_load(dev);
+		if (ret == -ENOENT) {
+			dev_info(dev,
+				 "IPA firmware not yet available, deferring load\n");
+			schedule_delayed_work(&ipa->fw_work, HZ);
+			goto done;
+		}
 		if (ret)
 			goto err_deconfig;
 	} /* Otherwise loader == IPA_LOADER_SKIP */
@@ -953,6 +996,8 @@ static void ipa_remove(struct platform_device *pdev)
 
 	power = ipa->power;
 	interrupt = ipa->interrupt;
+
+	cancel_delayed_work_sync(&ipa->fw_work);
 
 	/* Prevent the modem from triggering a call to ipa_setup().  This
 	 * also ensures a modem-initiated setup that's underway completes.
