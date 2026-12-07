@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config QCOM_FASTRPC_CAF
+	tristate "Qualcomm FastRPC CAF driver (dsp-kernel.lnx.2.2)"
+	depends on ARCH_QCOM || COMPILE_TEST
+	depends on !QCOM_FASTRPC
+	depends on RPMSG
+	select DMA_SHARED_BUFFER
+	select QCOM_PDR_HELPERS
+	select QCOM_SCM
+	help
+	  Qualcomm CAF FastRPC driver (from CodeLinaro dsp-kernel.lnx.2.2 /
+	  LA.VENDOR.16.2.9.r1-06100-WAIPIO.QSSI17.0) providing /dev/fastrpc-*
+	  character devices with upstream FastRPC IOCTLs plus CAF extensions
+	  (MULTIMODE_INVOKE, async jobs, dspsignal, PM QoS latency voting,
+	  wakelocks, poll mode, and PDR/SSR status notifications).
