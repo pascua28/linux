@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: GPL-2.0
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/display/panel/samsung,s6e3fa9.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Samsung S6E3FA9 Panel Driver
+
+maintainers:
+  - Samuel Pascua <pascua.samuel.14@gmail.com>
+
+allOf:
+  - $ref: panel-common.yaml#
+
+properties:
+  compatible:
+    items:
+      - enum:
+          # Samsung 6.7 inch, 1080x2400
+          - samsung,s6e3fa9-amb667um06
+      - const: samsung,s6e3fa9
+
+  reg:
+    maxItems: 1
+
+  vddi-supply:
+    description: I/O supply (1.8 V)
+
+  vddr-supply:
+    description: Panel supply (1.5 V)
+
+required:
+  - compatible
+  - reg
+  - reset-gpios
+  - vddi-supply
+  - vddr-supply
+  - port
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/gpio/gpio.h>
+
+    dsi {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        panel@0 {
+            compatible = "samsung,s6e3fa9-amb667um06", "samsung,s6e3fa9";
+            reg = <0>;
+
+            vddi-supply = <&panel_vddi>;
+            vddr-supply = <&panel_vddr>;
+
+            reset-gpios = <&tlmm 11 GPIO_ACTIVE_LOW>;
+
+            port {
+                panel_in: endpoint {
+                    remote-endpoint = <&mdss_dsi0_out>;
+                };
+            };
+        };
+    };
