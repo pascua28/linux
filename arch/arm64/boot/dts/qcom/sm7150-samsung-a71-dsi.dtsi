@@ -1,0 +1,137 @@
+/*
+ * Samsung Galaxy A71 (SM-A715F), display pipeline: MDSS/DPU, DSI0 and the
+ * panel.
+ *
+ * Default panel: AMB667UM06 (r04-r07).
+ */
+
+/ {
+	model = "Samsung Galaxy A71 (display)";
+
+	tsp_dvdd: regulator-tsp-dvdd {
+		compatible = "regulator-fixed";
+		regulator-name = "tsp_dvdd";
+		gpio = <&pm6150_gpios 4 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+	};
+
+	tsp_ldo_avdd: regulator-tsp-ldo-avdd {
+		compatible = "regulator-fixed";
+		regulator-name = "tsp_ldo_avdd";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&tlmm 56 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		regulator-boot-on;
+	};
+};
+
+&pm6150_gpios {
+	tsp_int_dvdd_en: tsp-int-dvdd-en-state {
+		pins = "gpio4";
+		function = PMIC_GPIO_FUNC_NORMAL;
+		power-source = <0>;
+	};
+};
+
+&gpi_dma1 {
+	status = "okay";
+};
+
+&qupv3_id_1 {
+	status = "okay";
+};
+
+&qup_i2c7_default {
+	drive-strength = <2>;
+	bias-disable;
+};
+
+&i2c7 {
+	clock-frequency = <400000>;
+	status = "okay";
+
+	touchscreen@48 {
+		compatible = "samsung,s6sy761";
+		reg = <0x48>;
+
+		interrupt-parent = <&tlmm>;
+		interrupts = <9 IRQ_TYPE_LEVEL_LOW>;
+		interrupt-gpios = <&tlmm 9 GPIO_ACTIVE_HIGH>;
+
+		vdd-supply = <&tsp_dvdd>;
+		avdd-supply = <&tsp_ldo_avdd>;
+
+		firmware-name = "tsp_sec/y771_a71_1l.bin",
+				"tsp_sec/y771_a71.bin";
+
+		pinctrl-0 = <&ts_int_n &tsp_int_dvdd_en>;
+		pinctrl-names = "default";
+
+		wakeup-source;
+	};
+};
+
+&dispcc {
+	status = "okay";
+};
+
+&mdss {
+	status = "okay";
+};
+
+&mdss_dsi0 {
+	vdda-supply = <&vreg_l3c_1p23>;
+	status = "okay";
+
+	panel@0 {
+		compatible = "samsung,s6e3fa9", "samsung,s6e3fa9-amb667um06";
+		reg = <0>;
+
+		vddio-supply = <&vreg_l13a_1p8>;
+		reset-gpios = <&tlmm 11 GPIO_ACTIVE_LOW>;
+
+		pinctrl-0 = <&panel_reset_n &mdp_vsync_p>;
+		pinctrl-names = "default";
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
+			};
+		};
+	};
+};
+
+&mdss_dsi0_out {
+	data-lanes = <0 1 2 3>;
+	remote-endpoint = <&panel_in>;
+};
+
+&mdss_dsi0_phy {
+	vdds-supply = <&vreg_l4a_0p88>;
+	status = "okay";
+};
+
+&tlmm {
+	mdp_vsync_p: mdp-vsync-p-state {
+		pins = "gpio10";
+		function = "mdp_vsync";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+
+	panel_reset_n: panel-reset-n-state {
+		pins = "gpio11";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	ts_int_n: ts-int-n-state {
+		pins = "gpio9";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		input-enable;
+	};
+};
