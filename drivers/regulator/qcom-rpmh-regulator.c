@@ -5,6 +5,7 @@
 #define pr_fmt(fmt) "%s: " fmt, __func__
 
 #include <linux/bits.h>
+#include <linux/linear_range.h>
 #include <linux/err.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
@@ -560,6 +561,33 @@ static int rpmh_regulator_init_vreg(struct rpmh_vreg *vreg, struct device *dev,
 	init_data = of_get_regulator_init_data(dev, node, &vreg->rdesc);
 	if (!init_data)
 		return -ENOMEM;
+
+	if (vreg->rdesc.linear_ranges &&
+	    init_data->constraints.min_uV &&
+	    init_data->constraints.min_uV == init_data->constraints.max_uV) {
+		unsigned int target = init_data->constraints.min_uV;
+		int i;
+
+		for (i = 0; i < vreg->rdesc.n_linear_ranges; i++) {
+			const struct linear_range *r =
+				&vreg->rdesc.linear_ranges[i];
+			unsigned int lo, hi;
+
+			if (!r->step || target < r->min ||
+			    target > linear_range_get_max_value(r))
+				continue;
+
+			lo = r->min + (target - r->min) / r->step * r->step;
+			hi = lo + r->step;
+			if (lo < target && hi <= linear_range_get_max_value(r)) {
+				init_data->constraints.min_uV = lo;
+				init_data->constraints.max_uV = hi;
+				init_data->constraints.valid_ops_mask |=
+					REGULATOR_CHANGE_VOLTAGE;
+			}
+			break;
+		}
+	}
 
 	if (rpmh_data->hw_data->regulator_type == XOB &&
 	    init_data->constraints.min_uV &&
